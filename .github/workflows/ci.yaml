@@ -1,35 +1,126 @@
-name: Ci pipeline to build the code 
+
+name: CI CD Pipeline - Four Tomcat Environments
+
 on:
   push:
-    branches: master
+    branches:
+      - master
+
 jobs:
-   build-deploy:
-     runs-on: ubuntu-latest
-     steps:
-       - name: checkout code 
-         uses: actions/checkout@v5
-       - name: set-up  jdk
-         uses: actions/setup-java@v5
-         with:
-           distribution: 'temurin'
-           java-version:  '17' # update java version
-       - name: maven validate
-         run: mvn validate
-       - name: maven compile
-         run: mvn compile
-       - name: maven test 
-         run: mvn test
-       - name: maven package
-         run: mvn package
-       - name: verify war file
-         run: ls -lh target/
-        # Deploy to Tomcat
-       - name: deploy war to tomcat
-         run: | 
-                curl -v -u ${{ secrets.TOMCAT_USER }}:${{ secrets.TOMCAT_PASSWORD }} \
-                  -T target/TrainBook-1.0.0-SNAPSHOT.war \
-                  "http://${{ secrets.TOMCAT_HOST }}:8080/manager/text/deploy?path=/TrainBook&update=true"
-  
-              
+
+  # BUILD APPLICATION
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v5
+
+      - name: Setup JDK
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Maven Validate
+        run: mvn validate
+
+      - name: Maven Compile
+        run: mvn compile
+
+      - name: Maven Test
+        run: mvn test
+
+      - name: Maven Package
+        run: mvn package
+
+      - name: Verify WAR
+        run: ls -lh target/*.war
+
+      - name: Upload WAR Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: application-war
+          path: target/*.war
+
+  # DEV DEPLOYMENT
+  DEV:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: DEV
+
+    steps:
+      - name: Download WAR
+        uses: actions/download-artifact@v4
+        with:
+          name: application-war
+          path: target/
+
+      - name: Deploy DEV
+        run: |
+          curl --fail-with-body -v \
+            -u "${{ secrets.TOMCAT_USER }}:${{ secrets.TOMCAT_PASSWORD }}" \
+            -T target/TrainBook-1.0.0-SNAPSHOT.war \
+            "http://${{ vars.TOMCAT_HOST }}:8080/manager/text/deploy?path=/TrainBook&update=true"
+
+  # QA DEPLOYMENT
+  QA:
+    needs: DEV
+    runs-on: ubuntu-latest
+    environment: QA
+
+    steps:
+      - name: Download WAR
+        uses: actions/download-artifact@v4
+        with:
+          name: application-war
+          path: target/
+
+      - name: Deploy QA
+        run: |
+          curl --fail-with-body -v \
+            -u "${{ secrets.TOMCAT_USER }}:${{ secrets.TOMCAT_PASSWORD }}" \
+            -T target/TrainBook-1.0.0-SNAPSHOT.war \
+            "http://${{ vars.TOMCAT_HOST }}:8080/manager/text/deploy?path=/TrainBook&update=true"
+
+  # UAT DEPLOYMENT
+  UAT:
+    needs: QA
+    runs-on: ubuntu-latest
+    environment: UAT
+
+    steps:
+      - name: Download WAR
+        uses: actions/download-artifact@v4
+        with:
+          name: application-war
+          path: target/
+
+      - name: Deploy UAT
+        run: |
+          curl --fail-with-body -v \
+            -u "${{ secrets.TOMCAT_USER }}:${{ secrets.TOMCAT_PASSWORD }}" \
+            -T target/TrainBook-1.0.0-SNAPSHOT.war \
+            "http://${{ vars.TOMCAT_HOST }}:8080/manager/text/deploy?path=/TrainBook&update=true"
+
+  # PROD DEPLOYMENT
+  PROD:
+    needs: UAT
+    runs-on: ubuntu-latest
+    environment: PROD
+
+    steps:
+      - name: Download WAR
+        uses: actions/download-artifact@v4
+        with:
+          name: application-war
+          path: target/
+
+      - name: Deploy PROD
+        run: |
+          curl --fail-with-body -v \
+            -u "${{ secrets.TOMCAT_USER }}:${{ secrets.TOMCAT_PASSWORD }}" \
+            -T target/TrainBook-1.0.0-SNAPSHOT.war \
+            "http://${{ vars.TOMCAT_HOST }}:8080/manager/text/deploy?path=/TrainBook&update=true"
 
 
