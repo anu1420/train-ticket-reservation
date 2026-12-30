@@ -1,126 +1,123 @@
 
-name: CI CD Pipeline - Four Tomcat Environments
+name: Tomcat Deployment - 4 Environments
 
 on:
   push:
     branches:
       - master
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Select Environment
+        required: true
+        type: choice
+        options:
+          - dev
+          - test
+          - stage
+          - prod
 
 jobs:
-
-  # BUILD APPLICATION
   build:
+    name: Build Maven Application
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Code
         uses: actions/checkout@v5
 
-      - name: Setup JDK
+      - name: Setup Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Maven Validate
-        run: mvn validate
+      - name: Maven Build
+        run: |
+          mvn clean validate
+          mvn compile
+          mvn test
+          mvn package
 
-      - name: Maven Compile
-        run: mvn compile
-
-      - name: Maven Test
-        run: mvn test
-
-      - name: Maven Package
-        run: mvn package
-
-      - name: Verify WAR
-        run: ls -lh target/*.war
-
-      - name: Upload WAR Artifact
+      - name: Upload WAR File
         uses: actions/upload-artifact@v4
         with:
           name: application-war
           path: target/*.war
 
-  # DEV DEPLOYMENT
-  DEV:
+  deploy-dev:
+    name: Deploy to DEV
     needs: build
+    if: github.event_name == 'push' || github.event.inputs.environment == 'dev'
     runs-on: ubuntu-latest
-    environment: DEV
+    environment: dev
 
     steps:
-      - name: Download WAR
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: application-war
-          path: target/
 
-      - name: Deploy DEV
+      - name: Deploy to DEV Tomcat
         run: |
-          curl --fail-with-body -v \
-            -u "${{ secrets.TOMCAT_USER }}:${{ secrets.TOMCAT_PASSWORD }}" \
-            -T target/TrainBook-1.0.0-SNAPSHOT.war \
-            "http://${{ vars.TOMCAT_HOST }}:8080/manager/text/deploy?path=/TrainBook&update=true"
+          curl --fail-with-body -u "${{ secrets.TOMCAT_USER }}:${{ secrets.TOMCAT_PASSWORD }}" \
+          -T *.war \
+          "${{ secrets.TOMCAT_HOST }}/manager/text/deploy?path=/myapp&update=true"
 
-  # QA DEPLOYMENT
-  QA:
-    needs: DEV
+  deploy-test:
+    name: Deploy to TEST
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'test'
     runs-on: ubuntu-latest
-    environment: QA
+    environment: test
 
     steps:
-      - name: Download WAR
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: application-war
-          path: target/
 
-      - name: Deploy QA
+      - name: Deploy to TEST Tomcat
         run: |
-          curl --fail-with-body -v \
-            -u "${{ secrets.TOMCAT_USER }}:${{ secrets.TOMCAT_PASSWORD }}" \
-            -T target/TrainBook-1.0.0-SNAPSHOT.war \
-            "http://${{ vars.TOMCAT_HOST }}:8080/manager/text/deploy?path=/TrainBook&update=true"
+          curl --fail-with-body -u "${{ secrets.TOMCAT_USER }}:${{ secrets.TOMCAT_PASSWORD }}" \
+          -T *.war \
+          "${{ secrets.TOMCAT_HOST }}/manager/text/deploy?path=/myapp&update=true"
 
-  # UAT DEPLOYMENT
-  UAT:
-    needs: QA
+  deploy-stage:
+    name: Deploy to STAGE
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'stage'
     runs-on: ubuntu-latest
-    environment: UAT
+    environment: stage
 
     steps:
-      - name: Download WAR
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: application-war
-          path: target/
 
-      - name: Deploy UAT
+      - name: Deploy to STAGE Tomcat
         run: |
-          curl --fail-with-body -v \
-            -u "${{ secrets.TOMCAT_USER }}:${{ secrets.TOMCAT_PASSWORD }}" \
-            -T target/TrainBook-1.0.0-SNAPSHOT.war \
-            "http://${{ vars.TOMCAT_HOST }}:8080/manager/text/deploy?path=/TrainBook&update=true"
+          curl --fail-with-body -u "${{ secrets.TOMCAT_USER }}:${{ secrets.TOMCAT_PASSWORD }}" \
+          -T *.war \
+          "${{ secrets.TOMCAT_HOST }}/manager/text/deploy?path=/myapp&update=true"
 
-  # PROD DEPLOYMENT
-  PROD:
-    needs: UAT
+  deploy-prod:
+    name: Deploy to PROD
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'prod'
     runs-on: ubuntu-latest
-    environment: PROD
+    environment: prod
 
     steps:
-      - name: Download WAR
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: application-war
-          path: target/
 
-      - name: Deploy PROD
+      - name: Deploy to PROD Tomcat
         run: |
-          curl --fail-with-body -v \
-            -u "${{ secrets.TOMCAT_USER }}:${{ secrets.TOMCAT_PASSWORD }}" \
-            -T target/TrainBook-1.0.0-SNAPSHOT.war \
-            "http://${{ vars.TOMCAT_HOST }}:8080/manager/text/deploy?path=/TrainBook&update=true"
+          curl --fail-with-body -u "${{ secrets.TOMCAT_USER }}:${{ secrets.TOMCAT_PASSWORD }}" \
+          -T *.war \
+          "${{ secrets.TOMCAT_HOST }}/manager/text/deploy?path=/myapp&update=true"
+
+
+          
 
 
