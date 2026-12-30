@@ -1,25 +1,15 @@
 
-name: Tomcat Deployment - 4 Environments
+name: CI-CD Tomcat 4 Environments
 
 on:
   push:
     branches:
       - master
   workflow_dispatch:
-    inputs:
-      environment:
-        description: Select Environment
-        required: true
-        type: choice
-        options:
-          - dev
-          - test
-          - stage
-          - prod
 
 jobs:
   build:
-    name: Build Maven Application
+    name: Maven Build
     runs-on: ubuntu-latest
 
     steps:
@@ -31,24 +21,24 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: maven
 
-      - name: Maven Build
-        run: |
-          mvn clean validate
-          mvn compile
-          mvn test
-          mvn package
+      - name: Build Application
+        run: mvn clean package
 
-      - name: Upload WAR File
+      - name: List WAR File
+        run: ls -lh target/*.war
+
+      - name: Upload WAR
         uses: actions/upload-artifact@v4
         with:
           name: application-war
           path: target/*.war
+          if-no-files-found: error
 
   deploy-dev:
-    name: Deploy to DEV
+    name: Deploy DEV
     needs: build
-    if: github.event_name == 'push' || github.event.inputs.environment == 'dev'
     runs-on: ubuntu-latest
     environment: dev
 
@@ -57,16 +47,16 @@ jobs:
         with:
           name: application-war
 
-      - name: Deploy to DEV Tomcat
+      - name: Deploy DEV Tomcat
         run: |
-          curl --fail-with-body -u "${{ secrets.TOMCAT_USER }}:${{ secrets.TOMCAT_PASSWORD }}" \
-          -T *.war \
+          curl --fail-with-body -v \
+          -u "${{ secrets.TOMCAT_USER }}:${{ secrets.TOMCAT_PASSWORD }}" \
+          -T ./*.war \
           "${{ secrets.TOMCAT_HOST }}/manager/text/deploy?path=/myapp&update=true"
 
   deploy-test:
-    name: Deploy to TEST
+    name: Deploy TEST
     needs: build
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'test'
     runs-on: ubuntu-latest
     environment: test
 
@@ -75,16 +65,16 @@ jobs:
         with:
           name: application-war
 
-      - name: Deploy to TEST Tomcat
+      - name: Deploy TEST Tomcat
         run: |
-          curl --fail-with-body -u "${{ secrets.TOMCAT_USER }}:${{ secrets.TOMCAT_PASSWORD }}" \
-          -T *.war \
+          curl --fail-with-body -v \
+          -u "${{ secrets.TOMCAT_USER }}:${{ secrets.TOMCAT_PASSWORD }}" \
+          -T ./*.war \
           "${{ secrets.TOMCAT_HOST }}/manager/text/deploy?path=/myapp&update=true"
 
   deploy-stage:
-    name: Deploy to STAGE
+    name: Deploy STAGE
     needs: build
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'stage'
     runs-on: ubuntu-latest
     environment: stage
 
@@ -93,16 +83,16 @@ jobs:
         with:
           name: application-war
 
-      - name: Deploy to STAGE Tomcat
+      - name: Deploy STAGE Tomcat
         run: |
-          curl --fail-with-body -u "${{ secrets.TOMCAT_USER }}:${{ secrets.TOMCAT_PASSWORD }}" \
-          -T *.war \
+          curl --fail-with-body -v \
+          -u "${{ secrets.TOMCAT_USER }}:${{ secrets.TOMCAT_PASSWORD }}" \
+          -T ./*.war \
           "${{ secrets.TOMCAT_HOST }}/manager/text/deploy?path=/myapp&update=true"
 
   deploy-prod:
-    name: Deploy to PROD
+    name: Deploy PROD
     needs: build
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'prod'
     runs-on: ubuntu-latest
     environment: prod
 
@@ -111,10 +101,11 @@ jobs:
         with:
           name: application-war
 
-      - name: Deploy to PROD Tomcat
+      - name: Deploy PROD Tomcat
         run: |
-          curl --fail-with-body -u "${{ secrets.TOMCAT_USER }}:${{ secrets.TOMCAT_PASSWORD }}" \
-          -T *.war \
+          curl --fail-with-body -v \
+          -u "${{ secrets.TOMCAT_USER }}:${{ secrets.TOMCAT_PASSWORD }}" \
+          -T ./*.war \
           "${{ secrets.TOMCAT_HOST }}/manager/text/deploy?path=/myapp&update=true"
 
 
